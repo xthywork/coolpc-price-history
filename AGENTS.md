@@ -319,7 +319,7 @@ systemctl --user list-timers coolpc-scraper.timer
 | `coolpc-public.service` | enabled，常駐（33690） |
 | `coolpc-admin.service` | enabled，常駐（33691） |
 | `coolpc-scraper.service` | static（oneshot，由 timer 觸發） |
-| `coolpc-scraper.timer` | enabled，每 6 小時 |
+| `coolpc-scraper.timer` | enabled，每 3 分鐘（估價時間沒變就不儲存） |
 
 **所有 systemctl / journalctl 指令都必須加 `--user`**，否則會去找系統層級的
 unit 而找不到。

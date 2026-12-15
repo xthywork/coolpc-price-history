@@ -1,7 +1,8 @@
 from __future__ import annotations
 import argparse
 import sys
-from coolpc.scraper.run import run_scrape, import_html_file, import_html_dir, ScrapeSkipped
+from coolpc.scraper.run import (run_scrape, import_html_file, import_html_dir, ScrapeSkipped,
+                             ScrapeUnchanged, ScrapeFailureSuppressed)
 
 
 def _print_snapshot(snapshot) -> None:
@@ -18,6 +19,12 @@ def _print_snapshot(snapshot) -> None:
 def cmd_scrape(args: argparse.Namespace) -> int:
     try:
         snapshot = run_scrape(scrape_type="manual" if args.manual else "scheduled")
+    except ScrapeUnchanged as exc:
+        print(str(exc))
+        return 0
+    except ScrapeFailureSuppressed as exc:
+        print(f"錯誤: {exc}", file=sys.stderr)
+        return 1
     except ScrapeSkipped as exc:
         print(f"錯誤: {exc}", file=sys.stderr)
         return 1

@@ -109,8 +109,8 @@ sudo cp deploy/coolpc-scraper.service deploy/coolpc-scraper.timer \
         /etc/systemd/system/
 sudo systemctl daemon-reload
 
-# 排程抓取（每 6 小時一次，見 deploy/coolpc-scraper.timer 的 OnCalendar；
-# 重開機期間錯過的排程會依 Persistent=true 補跑）
+# 排程抓取（每 3 分鐘一次，見 deploy/coolpc-scraper.timer 的 OnCalendar；
+# 估價時間與資料庫既有快照相同就什麼都不存，見 docs/architecture.md）
 sudo systemctl enable --now coolpc-scraper.timer
 
 # 公開查詢與管理介面常駐服務
