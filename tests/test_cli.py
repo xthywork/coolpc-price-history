@@ -42,3 +42,24 @@ def test_cli_scrape_returns_nonzero_on_fetch_failure(tmp_path, monkeypatch, caps
     assert exit_code == 1
     err = capsys.readouterr().err
     assert "error" in err.lower() or "錯誤" in err or "失敗" in err
+
+
+def test_cli_scrape_unchanged_exits_zero_and_says_so(tmp_path, monkeypatch, capsys):
+    _init_db(tmp_path, monkeypatch)
+    with open(SAMPLE, "rb") as f:
+        raw = f.read()
+    monkeypatch.setattr("coolpc.scraper.run.fetch_html", lambda url=None: raw)
+    assert main(["scrape"]) == 0
+    capsys.readouterr()
+    # 估價時間沒變：正常結束（exit 0），讓 systemd 不把它當成失敗
+    assert main(["scrape"]) == 0
+    assert "估價時間未變" in capsys.readouterr().out
+
+
+def test_cli_scrape_suppressed_failure_exits_nonzero(tmp_path, monkeypatch, capsys):
+    _init_db(tmp_path, monkeypatch)
+    monkeypatch.setenv("COOLPC_EVALUATE_URL", "http://127.0.0.1:1/nonexistent")
+    assert main(["scrape"]) == 1
+    capsys.readouterr()
+    assert main(["scrape"]) == 1
+    assert "不另記" in capsys.readouterr().err

@@ -8,7 +8,7 @@
 
 | systemd unit | 類型 | 說明 |
 |---|---|---|
-| `coolpc-scraper.timer` | timer | 每 6 小時觸發一次（`OnCalendar=*-*-* 0/6:00:00`），`Persistent=true` 代表關機期間錯過的排程會在下次開機後補跑一次，`RandomizedDelaySec=60` 避免多台機器同時對原站送出請求 |
+| `coolpc-scraper.timer` | timer | 每 3 分鐘觸發一次（`OnCalendar=*-*-* *:0/3:00`），`Persistent=true` 代表關機期間錯過的排程會在下次開機後補跑一次，`RandomizedDelaySec=15` 稍微錯開送出請求的時間（必須遠小於 3 分鐘間隔） |
 | `coolpc-scraper.service` | oneshot | 實際執行 `coolpc-scraper scrape` 一次後結束，由 timer 觸發，不常駐 |
 | `coolpc-public.service` | simple，常駐 | `uvicorn coolpc.public_api.app:app --host 0.0.0.0 --port 33690`，`Restart=on-failure` |
 | `coolpc-admin.service` | simple，常駐 | `uvicorn coolpc.admin_api.app:app --host 0.0.0.0 --port 33691`，`Restart=on-failure` |

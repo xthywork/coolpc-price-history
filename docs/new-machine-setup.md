@@ -284,7 +284,7 @@ sudo systemctl daemon-reload
 
 sudo systemctl enable --now coolpc-public.service
 sudo systemctl enable --now coolpc-admin.service
-sudo systemctl enable --now coolpc-scraper.timer     # 每 6 小時自動抓取
+sudo systemctl enable --now coolpc-scraper.timer     # 每 3 分鐘自動抓取
 ```
 
 `deploy/*.service` 內預設安裝路徑是 `/opt/coolpc-price-history`、執行帳號是

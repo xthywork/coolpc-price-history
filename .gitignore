@@ -9,3 +9,5 @@ data/raw_html/
 *.egg-info/
 .pytest_cache/
 .superpowers/
+data/scraper_state.json
+data/scraper_state.json.tmp

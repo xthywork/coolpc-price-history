@@ -16,9 +16,11 @@ def test_scraper_service_is_oneshot_and_calls_scrape():
     assert "coolpc-scraper scrape" in cfg["Service"]["ExecStart"]
 
 
-def test_scraper_timer_runs_every_6_hours_and_survives_reboot():
+def test_scraper_timer_runs_every_3_minutes_and_survives_reboot():
     cfg = _parse("coolpc-scraper.timer")
-    assert cfg["Timer"]["OnCalendar"] == "*-*-* 0/6:00:00"
+    assert cfg["Timer"]["OnCalendar"] == "*-*-* *:0/3:00"
+    # 隨機延遲必須遠小於 3 分鐘間隔，否則兩次觸發可能擠在一起
+    assert int(cfg["Timer"]["RandomizedDelaySec"]) < 60
     assert cfg["Timer"]["Persistent"] == "true"
     assert cfg["Install"]["WantedBy"] == "timers.target"
 

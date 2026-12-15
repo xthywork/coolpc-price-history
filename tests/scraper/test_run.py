@@ -119,3 +119,126 @@ def test_run_scrape_skips_when_locked(tmp_path, monkeypatch):
             pass
     finally:
         holder.release()
+
+
+# ---- 每 3 分鐘抓取：估價時間沒變就不儲存；連續失敗只記第一筆 ----
+
+from coolpc.scraper.run import ScrapeUnchanged, ScrapeFailureSuppressed
+
+
+def _run(tmp_path, session_factory, scrape_type="scheduled"):
+    return run_scrape(
+        scrape_type=scrape_type,
+        session_factory=session_factory,
+        lock_path=str(tmp_path / "s.lock"),
+        raw_html_base_dir=str(tmp_path / "raw"),
+        state_path=str(tmp_path / "state.json"),
+    )
+
+
+def _raw_files(tmp_path):
+    base = tmp_path / "raw"
+    return sorted(p for p in base.rglob("*.html")) if base.exists() else []
+
+
+def test_unchanged_fetched_at_saves_nothing(tmp_path, monkeypatch):
+    with open(SAMPLE, "rb") as f:
+        raw = f.read()
+    monkeypatch.setattr("coolpc.scraper.run.fetch_html", lambda url=None: raw)
+    sf = _session_factory()
+
+    first = _run(tmp_path, sf)
+    assert first.status == "success"
+    assert len(_raw_files(tmp_path)) == 1
+
+    with pytest.raises(ScrapeUnchanged) as exc_info:
+        _run(tmp_path, sf)
+    assert exc_info.value.fetched_at == first.fetched_at
+    # 估價時間相同：不另存原始 HTML、不新增快照紀錄
+    assert len(_raw_files(tmp_path)) == 1
+    with sf() as session:
+        assert session.query(ScrapeSnapshot).count() == 1
+
+
+def test_unchanged_is_a_scrape_skipped(tmp_path, monkeypatch):
+    # 後台「手動抓取」按鈕只捕捉 ScrapeSkipped，沒變化時不能變成 500
+    assert issubclass(ScrapeUnchanged, ScrapeSkipped)
+    assert issubclass(ScrapeFailureSuppressed, ScrapeSkipped)
+
+
+def test_consecutive_fetch_failures_recorded_once(tmp_path, monkeypatch):
+    def raise_fetch_error(url=None):
+        raise FetchError("網路失敗")
+    monkeypatch.setattr("coolpc.scraper.run.fetch_html", raise_fetch_error)
+    sf = _session_factory()
+
+    first = _run(tmp_path, sf)
+    assert first.status == "failed"
+    for _ in range(3):
+        with pytest.raises(ScrapeFailureSuppressed) as exc_info:
+            _run(tmp_path, sf)
+        assert "網路失敗" in str(exc_info.value)
+    with sf() as session:
+        assert session.query(ScrapeSnapshot).filter_by(status="failed").count() == 1
+
+
+def test_consecutive_parse_failures_save_html_once(tmp_path, monkeypatch):
+    monkeypatch.setattr("coolpc.scraper.run.fetch_html",
+                        lambda url=None: b"<html><body>not coolpc</body></html>")
+    sf = _session_factory()
+
+    assert _run(tmp_path, sf).status == "failed"
+    with pytest.raises(ScrapeFailureSuppressed):
+        _run(tmp_path, sf)
+    assert len(_raw_files(tmp_path)) == 1
+    with sf() as session:
+        assert session.query(ScrapeSnapshot).filter_by(status="failed").count() == 1
+
+
+def test_failure_streak_resets_after_successful_fetch_even_if_unchanged(tmp_path, monkeypatch):
+    with open(SAMPLE, "rb") as f:
+        raw = f.read()
+    sf = _session_factory()
+    responses = {"mode": "ok"}
+
+    def fake_fetch(url=None):
+        if responses["mode"] == "fail":
+            raise FetchError("網路失敗")
+        return raw
+    monkeypatch.setattr("coolpc.scraper.run.fetch_html", fake_fetch)
+
+    assert _run(tmp_path, sf).status == "success"
+    responses["mode"] = "fail"
+    assert _run(tmp_path, sf).status == "failed"
+    with pytest.raises(ScrapeFailureSuppressed):
+        _run(tmp_path, sf)
+
+    # 恢復連線，但估價時間沒變：雖然不寫入，連續失敗狀態仍要清除
+    responses["mode"] = "ok"
+    with pytest.raises(ScrapeUnchanged):
+        _run(tmp_path, sf)
+
+    # 之後再失敗，算是新一輪失敗，要再記一筆
+    responses["mode"] = "fail"
+    assert _run(tmp_path, sf).status == "failed"
+    with sf() as session:
+        assert session.query(ScrapeSnapshot).filter_by(status="failed").count() == 2
+
+
+def test_suppressed_ingest_failure_does_not_keep_html(tmp_path, monkeypatch):
+    with open(SAMPLE, "rb") as f:
+        raw = f.read()
+    monkeypatch.setattr("coolpc.scraper.run.fetch_html", lambda url=None: raw)
+
+    def boom(session, parsed, scrape_type, raw_html_path):
+        raise RuntimeError("模擬 ingest 失敗")
+    monkeypatch.setattr("coolpc.scraper.run.ingest_snapshot", boom)
+    sf = _session_factory()
+
+    first = _run(tmp_path, sf)
+    assert first.status == "failed"
+    assert os.path.exists(first.raw_html_path)
+    with pytest.raises(ScrapeFailureSuppressed):
+        _run(tmp_path, sf)
+    # 第一筆失敗的 HTML 保留；被抑制的那次不留檔，避免每 3 分鐘累積 1 MB
+    assert len(_raw_files(tmp_path)) == 1

@@ -1,10 +1,11 @@
 [Unit]
-Description=每 6 小時觸發一次 CoolPC 價格抓取
+Description=每 3 分鐘觸發一次 CoolPC 價格抓取（估價時間沒變就不儲存）
 
 [Timer]
-OnCalendar=*-*-* 0/6:00:00
+OnCalendar=*-*-* *:0/3:00
 Persistent=true
-RandomizedDelaySec=60
+RandomizedDelaySec=15
+AccuracySec=1s
 
 [Install]
 WantedBy=timers.target

@@ -38,9 +38,25 @@
    監聽 `0.0.0.0:33690`。商品搜尋、詳細頁、比較頁、JSON API。
 2. **`admin_api`**（`src/coolpc/admin_api/`）：常駐 FastAPI + uvicorn 服務，
    監聽 `0.0.0.0:33691`。抓取狀態、原始 HTML 封存、商品編輯、重複商品合併。
-3. **抓取排程**（`coolpc-scraper` CLI，透過 systemd timer 每 6 小時觸發一次
+3. **抓取排程**（`coolpc-scraper` CLI，透過 systemd timer 每 3 分鐘觸發一次
    `oneshot` 服務）：抓一次原價屋估價頁、解析、寫入資料庫後即結束進程，不是
-   常駐服務。
+   常駐服務。規則見下方「抓取變化判斷」。
+
+### 抓取變化判斷
+
+每 3 分鐘抓一次，但**只在原價屋的估價時間（HTML 的 `#Mdy`）變了才儲存**
+（`scraper/run.py` 的 `run_scrape`）：
+
+- 估價時間與資料庫既有的 success／partial 快照相同：不存原始 HTML、不寫
+  資料庫，拋出 `ScrapeUnchanged`，CLI 印出「估價時間未變」並以 exit 0 結束。
+  不能改用原始 HTML 的雜湊比對：每次回應都帶不同的 `PHPSESSID`，同一個估價
+  時間的兩份 HTML 位元組也不同。
+- 估價時間變了：存原始 HTML，整份快照照常寫入（每項商品一筆
+  `price_history`），統計與圖表的計算方式不變。
+- 連續失敗只記第一筆：抓取、解析或寫入失敗時寫一筆 failed 快照，並在鎖檔
+  旁的 `scraper_state.json` 標記 `failing`；之後的失敗拋出
+  `ScrapeFailureSuppressed`（CLI exit 1，只出現在 journal），不寫資料庫、
+  不留 HTML。走到「估價時間未變」或「寫入成功」才清除標記。
 
 `public_api` 與 `admin_api` 完全獨立：各自是獨立的 FastAPI app（見
 `src/coolpc/public_api/app.py`、`src/coolpc/admin_api/app.py`）、獨立的
