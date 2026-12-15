@@ -11,6 +11,14 @@ KNOWN_BRANDS = [
     "Synology", "HP", "AMD", "Kingston", "金士頓", "十銓", "威剛", "ADATA",
     "創見", "Transcend", "Seagate", "希捷", "WD", "威健", "Cooler Master",
 ]
+CLEARANCE_CATEGORY_KEYWORD = "福利品"
+
+
+def is_clearance_category(category_name: str) -> bool:
+    """原價屋的「福利品出清」分類。用關鍵字比對，原站小幅改名也還認得。"""
+    return CLEARANCE_CATEGORY_KEYWORD in category_name
+
+
 MODEL_BRACKET_PATTERN = re.compile(r"[【｛]([A-Za-z0-9][A-Za-z0-9\-/. ]{2,})[】｝]")
 
 
@@ -52,7 +60,12 @@ def ingest_product(
     fetched_at: datetime.datetime,
     snapshot_id: int,
 ) -> tuple[Product, bool, int]:
-    existing_name = session.query(ProductName).filter_by(name=parsed.name).one_or_none()
+    clearance = is_clearance_category(category.name)
+    existing_name = (
+        session.query(ProductName)
+        .filter_by(name=parsed.name, is_clearance=clearance)
+        .one_or_none()
+    )
 
     if existing_name is not None:
         product = session.get(Product, existing_name.product_id)
@@ -79,7 +92,7 @@ def ingest_product(
     )
     session.add(product)
     session.flush()
-    session.add(ProductName(product_id=product.id, name=parsed.name,
+    session.add(ProductName(product_id=product.id, name=parsed.name, is_clearance=clearance,
                              first_seen_at=fetched_at, last_seen_at=fetched_at))
     session.add(PriceHistory(
         product_id=product.id, price=parsed.price, status=parsed.status,

@@ -101,7 +101,8 @@ model，schema 演進一律透過 Alembic migration（`migrations/versions/`）�
 |---|---|---|
 | `id` | int, PK | |
 | `product_id` | int, indexed, FK → `products.id` | |
-| `name` | str, indexed, unique | 這個商品曾經用過的一個名稱（全域唯一：兩個不同商品不會有同一個歷史名稱字串，因為 `ingest_product` 是靠 `product_names.name` 完全相等來判斷「這是不是既有商品」） |
+| `name` | str, indexed | 這個商品曾經用過的一個名稱。與 `is_clearance` 合起來唯一（`uq_product_names_name_clearance`）：`ingest_product` 靠「`name` 完全相等＋同為福利品與否」判斷「這是不是既有商品」 |
+| `is_clearance` | bool, 預設 false | 這個名稱是否來自「福利品出清」分類（`ingest.service.is_clearance_category`，以分類名稱含「福利品」判斷）。原價屋會把同名商品同時列在一般分類與福利品，價格不同、實際上是不同商品，所以分開成兩個商品（migration `0008_product_names_clearance`；既有資料的拆分見 `scripts/split_clearance_history.py`） |
 | `first_seen_at` | datetime | 這個名稱第一次出現的估價時間 |
 | `last_seen_at` | datetime | 這個名稱最後一次出現的估價時間 |
 

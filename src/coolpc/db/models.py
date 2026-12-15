@@ -57,9 +57,14 @@ class Product(Base):
 
 class ProductName(Base):
     __tablename__ = "product_names"
+    # 福利品分開處理：原價屋會把同名商品同時列在一般分類與「福利品出清」，
+    # 價格不同、實際上也是不同商品（展示品／整新品），所以名稱只在
+    # 「同名＋同為福利品與否」時才視為同一商品。
+    __table_args__ = (UniqueConstraint("name", "is_clearance", name="uq_product_names_name_clearance"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
-    name: Mapped[str] = mapped_column(index=True, unique=True)
+    name: Mapped[str] = mapped_column(index=True)
+    is_clearance: Mapped[bool] = mapped_column(default=False, server_default="0")
     first_seen_at: Mapped[datetime.datetime]
     last_seen_at: Mapped[datetime.datetime]
 

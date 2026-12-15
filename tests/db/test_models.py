@@ -85,3 +85,28 @@ def test_category_and_subcategory_label_prefers_display_name_when_set():
     # name 欄位（抓取比對用）本身完全不受 display_name 影響
     assert cat.name == "顯示卡VGA"
     assert sub.name == "NVIDIA"
+
+
+def test_product_name_is_unique_per_name_and_clearance_flag():
+    import pytest
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import IntegrityError
+    from sqlalchemy.orm import Session
+    from coolpc.db.models import Base, Category, Subcategory, Product, ProductName
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    t = datetime.datetime(2026, 12, 15)
+    with Session(engine) as s:
+        cat = Category(name="c"); s.add(cat); s.flush()
+        sub = Subcategory(category_id=cat.id, name=""); s.add(sub); s.flush()
+        p1 = Product(category_id=cat.id, subcategory_id=sub.id, current_name="x", current_price=1,
+                     is_active=True, last_seen_at=t, created_at=t)
+        p2 = Product(category_id=cat.id, subcategory_id=sub.id, current_name="x", current_price=1,
+                     is_active=True, last_seen_at=t, created_at=t)
+        s.add_all([p1, p2]); s.flush()
+        s.add(ProductName(product_id=p1.id, name="x", first_seen_at=t, last_seen_at=t))
+        s.add(ProductName(product_id=p2.id, name="x", is_clearance=True, first_seen_at=t, last_seen_at=t))
+        s.flush()  # 同名但一個是福利品：允許
+        s.add(ProductName(product_id=p2.id, name="x", is_clearance=True, first_seen_at=t, last_seen_at=t))
+        with pytest.raises(IntegrityError):
+            s.flush()
